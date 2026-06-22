@@ -24,6 +24,9 @@ end
 local RebirthConfig = safeRequire(RS:FindFirstChild("Configs") and RS.Configs:FindFirstChild("Rebirth"))
 local JumpBar = safeRequire(RS:FindFirstChild("Modules") and RS.Modules:FindFirstChild("UI") and RS.Modules.UI:FindFirstChild("JumpBar"))
 local StateManager = safeRequire(RS:FindFirstChild("Client") and RS.Client:FindFirstChild("StateManager"))
+local Varieables = RS:FindFirstChild("Modules") and RS.Modules:FindFirstChild("Varieables")
+local EnergysCfg = safeRequire(Varieables and Varieables:FindFirstChild("Energys")) -- baddies
+local WingsCfg = safeRequire(Varieables and Varieables:FindFirstChild("Wings"))
 local sf
 pcall(function()
     local ug = lp.PlayerGui:WaitForChild("UpgradesGUI", 10)
@@ -41,7 +44,7 @@ local UPGRADES = {
     {key="upDiamond",label="Diamond Mult",frame="DiamondMultUpgrade",col=Color3.fromRGB(180,100,255)},
 }
 local COLS={main=Color3.fromRGB(255,180,50),upgrades=Color3.fromRGB(140,100,255),tp=Color3.fromRGB(255,120,200),misc=Color3.fromRGB(80,180,255)}
-local toggles={autoClick=false,turboJump=false,autoRebirth=false,autoAscend=false,autoEquipBest=false,autoMerge=false}
+local toggles={autoClick=false,turboJump=false,autoRebirth=false,autoAscend=false,autoEquipBest=false,autoMerge=false,autoBaddies=false,autoWings=false}
 for _,u in UPGRADES do toggles[u.key]=false end
 local customSpots={{name="Spot 1",pos=nil},{name="Spot 2",pos=nil},{name="Spot 3",pos=nil}}
 local clickDelay=0.05
@@ -119,6 +122,36 @@ local function autoMergeOnce()
         end
     end
     return false
+end
+
+-- AUTO BADDIES / WINGS: buy the best affordable Money item you don't own yet, then equip the
+-- strongest one you own. Baddies (internally "Energy") reset on Ascend, so this re-buys + re-equips.
+local function autoGear(cfg, ownedField, buyRemote, equipRemote, equippedAttr)
+    if not cfg then return end
+    local ok,data = pcall(function() return StateManager.GetData() end)
+    if not ok or not data then return end
+    local owned = data[ownedField]; if type(owned)~="table" then return end
+    local have={}
+    for _,name in ipairs(owned) do have[name]=true end
+    -- find the strongest affordable Money item overall (the one we actually want equipped);
+    -- only buy it if we don't already own it (avoids wasting money on weaker ones)
+    local money=getMoney()
+    local targetName, targetPow = nil, -1
+    for name,info in pairs(cfg) do
+        if info.Currency=="Money" and money>=(info.Cost or math.huge) and (info.Power or 0)>targetPow then
+            targetPow=info.Power or 0; targetName=name
+        end
+    end
+    if targetName and not have[targetName] then pcall(function() buyRemote:FireServer(targetName) end); have[targetName]=true end
+    -- equip the strongest owned item by Power
+    local bestName, bestPow = nil, -1
+    for name in pairs(have) do
+        local pow=(cfg[name] and cfg[name].Power) or 0
+        if pow>bestPow then bestPow=pow; bestName=name end
+    end
+    if bestName and lp:GetAttribute(equippedAttr)~=bestName then
+        pcall(function() equipRemote:FireServer(bestName) end)
+    end
 end
 
 local function Corner(p,r) local c=Instance.new("UICorner",p); c.CornerRadius=UDim.new(0,r or 8); return c end
@@ -281,6 +314,8 @@ end
 -- MISC (+ AUTO MERGE)
 tRow(pages.MISC,"EQUIP BEST PETS","Auto equip strongest pets","autoEquipBest",0,Color3.fromRGB(200,80,255))
 tRow(pages.MISC,"AUTO MERGE PETS","Auto Merge","autoMerge",54,Color3.fromRGB(120,255,180))
+tRow(pages.MISC,"AUTO BADDIES","Buy & equip best (re-buys after ascend)","autoBaddies",108,Color3.fromRGB(255,120,200))
+tRow(pages.MISC,"AUTO WINGS","Buy & equip best for jump power","autoWings",162,Color3.fromRGB(120,200,255))
 
 -- ====== LOOPS ======
 -- RGB border (only thing on Heartbeat for performance)
@@ -347,6 +382,16 @@ task.spawn(function() while sg and sg.Parent do if toggles.autoEquipBest then pc
 -- Auto Merge (one merge per tick, re-reads state)
 task.spawn(function() while sg and sg.Parent do
     if toggles.autoMerge then local did=autoMergeOnce(); task.wait(did and 0.6 or 2) else task.wait(0.5) end
+end end)
+-- Auto Baddies (re-buys + re-equips strongest; baddies reset on ascend)
+task.spawn(function() while sg and sg.Parent do
+    if toggles.autoBaddies then pcall(function() autoGear(EnergysCfg,"Energys",Events.BuyEnergy,Events.EquipEnergy,"Energy") end) end
+    task.wait(2)
+end end)
+-- Auto Wings (buy & equip strongest for jump power)
+task.spawn(function() while sg and sg.Parent do
+    if toggles.autoWings then pcall(function() autoGear(WingsCfg,"Wings",Events.BuyWing,Events.EquipWing,"Wing") end) end
+    task.wait(2)
 end end)
 
 warn("Baddie Jumping Script loaded!")

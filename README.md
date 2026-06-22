@@ -20,6 +20,8 @@ loadstring(game:HttpGet("https://raw.githubusercontent.com/ELcocoYEET/BaddieJump
 - ⬆️ Auto Ascend
 - 🛒 Auto Buy Upgrades (all 8)
 - 🐾 Auto Equip & Auto Merge Pets
+- 👯 Auto Baddies (buy & equip best — re-buys after ascend)
+- 🪽 Auto Wings (buy & equip best for jump power)
 - 🌍 Teleports (6 worlds + 3 custom spots)
 - 📊 Live Stats (Power · Money · Rebirth · Ascend · Wins)
 - 💤 Anti-AFK
